@@ -84,26 +84,41 @@ async function run() {
 
 
     //user related api
-    app.get('/users', verifyToken, verifyAdmin, async(req,res)=>{
+    app.get('/users', verifyToken, verifyAdmin, async (req, res) => {
       const result = await userCollection.find().toArray();
       console.log(result);
       res.send(result);
     })
 
 
-    app.get('/users/admin/:email', verifyToken, async(req,res) =>{
+    app.get('/users/admin/:email', verifyToken, async (req, res) => {
       const email = req.params.email;
 
       // if(email !== req.decoded.email){
       //   return res.status(403).send({ message: 'Forbidden access' })
       // }
-      const query = {email: email};
+      const query = { email: email };
       const user = await userCollection.findOne(query);
       let admin = false;
-      if(user){
+      if (user) {
         admin = user?.role === 'admin'
       }
       res.send({ admin });
+    })
+
+
+    app.post('/users', async (req, res) => {
+      const user = req.body;
+      console.log("Received User:", user);
+      const query = { email: user.email }
+      const existingUser = await userCollection.findOne(query);
+
+      if (existingUser) {
+        return res.send({ message: 'user already exists', insertedId: null });
+      }
+      const result = await userCollection.insertOne(user);
+      console.log("Inserted User:", result);
+      res.send(result);
     })
 
 
