@@ -515,6 +515,27 @@ async function run() {
     });
 
 
+    //premium request
+    app.post("/premiumRequest", async (req, res) => {
+      const { biodataId, name, email } = req.body;
+
+      try {
+        const existingRequest = await premiumCollection.findOne({ biodataId });
+
+        if (existingRequest) {
+          return res.status(400).json({ message: "Request already sent!" });
+        }
+
+        const result = await premiumCollection.insertOne({ biodataId, name, email, status: "pending" });
+
+        res.status(200).json({ message: "Request sent successfully", result });
+      } catch (error) {
+        console.error("Error processing premium request:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    })
+
+
 
 
 
