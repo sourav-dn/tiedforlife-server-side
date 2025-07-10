@@ -498,6 +498,23 @@ async function run() {
     });
 
 
+    app.delete("/payments/:id", async (req, res) => {
+      const id = req.params.id;
+      try {
+        const result = await paymentCollection.deleteOne({ _id: new ObjectId(id) });
+
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: "Payment not found!" });
+        }
+
+        res.status(200).json({ message: "Payment record deleted successfully!" });
+      } catch (error) {
+        console.error("Error deleting payment:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+
 
 
 
