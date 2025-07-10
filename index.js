@@ -122,7 +122,7 @@ async function run() {
     })
 
 
-    app.patch('/users/admin/:id', verifyToken, verifyAdmin, async(req,res)=>{
+    app.patch('/users/admin/:id', verifyToken, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const filter = { _id: new ObjectId(id) };
       const updatedDoc = {
@@ -135,7 +135,7 @@ async function run() {
     })
 
 
-    app.patch('/users/premium/:id', verifyToken, verifyAdmin, async(req,res)=>{
+    app.patch('/users/premium/:id', verifyToken, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const filter = { _id: new ObjectId(id) };
       const updatedDoc = {
@@ -144,6 +144,15 @@ async function run() {
         }
       }
       const result = await userCollection.updateOne(filter, updatedDoc)
+      res.send(result);
+    })
+
+
+    app.delete('/users/:id', verifyToken, verifyAdmin, async (req, res) => {
+      const id = req.params.id;
+      console.log("Deleting user with ID:", id);
+      const query = { _id: new ObjectId(id) }
+      const result = await userCollection.deleteOne(query);
       res.send(result);
     })
 
