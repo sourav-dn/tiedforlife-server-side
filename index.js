@@ -34,12 +34,12 @@ const client = new MongoClient(uri, {
 async function run() {
   try {
 
-    const userCollection = client.db('tied_life').collection('users'); 
+    const userCollection = client.db('tied_life').collection('users');
     const bioCollection = client.db('tied_life').collection('bioData');
     const reviewCollection = client.db('tied_life').collection('reviews');
     const paymentCollection = client.db('tied_life').collection('payments');
     const favoriteCollection = client.db('tied_life').collection('favorite');
-    const premiumCollection = client.db('tied_life').collection('premium'); 
+    const premiumCollection = client.db('tied_life').collection('premium');
 
 
 
@@ -65,6 +65,21 @@ async function run() {
         req.decoded = decoded;
         next();
       })
+    }
+
+
+
+
+    //use verify admin after verify token
+    const verifyAdmin = async (req, res, next) => {
+      const email = req.decoded.email;
+      const query = { email: email };
+      const user = await userCollection.findOne(query);
+      const isAdmin = user?.role === 'admin';
+      if (!isAdmin) {
+        return res.status(403).send({ message: 'Forbidden access' })
+      }
+      next();
     }
 
 
