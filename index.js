@@ -463,6 +463,24 @@ async function run() {
     });
 
 
+    app.get('/payments/:email', verifyToken, async (req, res) => {
+      const query = { email: req.params.email };
+
+      // Verify token to make sure the user is accessing their own data
+      if (req.params.email !== req.decoded.email) {
+        return res.status(403).send({ message: 'Forbidden access' });
+      }
+
+      try {
+        const result = await paymentCollection.find(query).toArray(); // Get payments of specific user
+        res.status(200).json(result);
+      } catch (error) {
+        console.error("Error fetching user payments:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+
 
 
 
