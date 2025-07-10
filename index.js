@@ -83,6 +83,14 @@ async function run() {
     }
 
 
+    //user related api
+    app.get('/users', verifyToken, verifyAdmin, async(req,res)=>{
+      const result = await userCollection.find().toArray();
+      console.log(result);
+      res.send(result);
+    })
+
+
 
 
 
