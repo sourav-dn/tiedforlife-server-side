@@ -1,0 +1,387 @@
+const express = require('express')
+const cors = require('cors');
+const jwt = require('jsonwebtoken');
+require('dotenv').config();
+const app = express()
+const port = process.env.PORT || 3000;
+const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY)
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
+
+//middleware
+app.use(cors({
+  origin: [
+    'http://localhost:5173'
+  ],
+  methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+  credentials: true
+}));
+app.use(express.json());
+
+
+
+
+const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.7xrscoe.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
+
+// Create a MongoClient with a MongoClientOptions object to set the Stable API version
+const client = new MongoClient(uri, {
+  serverApi: {
+    version: ServerApiVersion.v1,
+    strict: true,
+    deprecationErrors: true,
+  }
+});
+
+async function run() {
+  try {
+
+    const userCollection = client.db('tied_life').collection('users'); 
+    const bioCollection = client.db('tied_life').collection('bioData');
+    const reviewCollection = client.db('tied_life').collection('reviews');
+    const paymentCollection = client.db('tied_life').collection('payments');
+    const favoriteCollection = client.db('tied_life').collection('favorite');
+    const premiumCollection = client.db('tied_life').collection('premium'); 
+
+
+
+    //jwt related api's
+    app.post('/jwt', async (req, res) => {
+      const user = req.body;
+      const token = jwt.sign(user, process.env.ACCESS_TOKEN_SECRET,
+        { expiresIn: '5h' });
+      res.send({ token });
+    })
+
+    //middlewares
+    const verifyToken = (req, res, next) => {
+      console.log("inside verify token", req.headers.authorization);
+      if (!req.headers.authorization) {
+        return res.status(401).send({ message: 'Unauthorized access' })
+      }
+      const token = req.headers.authorization.split(' ')[1];
+      jwt.verify(token, process.env.ACCESS_TOKEN_SECRET, (err, decoded) => {
+        if (err) {
+          return res.status(401).send({ message: ' UnAuthorized access' })
+        }
+        req.decoded = decoded;
+        next();
+      })
+    }
+
+
+
+
+
+
+    //reviews related apis
+    app.get('/successReview', async (req, res) => {
+      const result = await reviewCollection.find().toArray();
+      res.send(result);
+    })
+
+    // app.post('/successReview', async(req,res)=>{
+    //   const story = req.body;
+    //   const result = await reviewCollection.insertOne(story);
+    //   res.send(result);
+    // })
+
+
+    app.post('/successReview', async (req, res) => {
+      try {
+        const storyData = req.body;
+
+        // You can add validation here if needed
+
+        const result = await reviewCollection.insertOne(storyData);
+        res.send(result);
+
+      } catch (error) {
+        console.error("Error saving success story:", error);
+        res.status(500).send({ message: "Failed to save success story" });
+      }
+    });
+
+
+
+
+
+
+
+    //review details 
+    app.get('/successReview/:id', async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) }
+      const result = await reviewCollection.findOne(query);
+      res.send(result);
+    })
+
+
+
+    //bioData related api's
+    app.get('/bioData', async (req, res) => {
+      console.log('Fetching bioData...');
+
+      const email = req.query.email;
+      const { minAge, maxAge, biodataType, permanentDivision } = req.query;
+
+      let query = {};
+
+      if (email) {
+        query.email = email
+      }
+
+      // Filter Object
+      // let query = {};
+      if (minAge && maxAge) {
+        query.age = { $gte: parseInt(minAge), $lte: parseInt(maxAge) };
+      }
+
+      if (biodataType) query.gender = biodataType;
+      if (permanentDivision) query.permanentDivision = permanentDivision;
+      console.log("Query:", query);
+
+      console.log("Received minAge:", minAge);
+      console.log("Received maxAge:", maxAge);
+      console.log("Received biodataType:", biodataType);
+      console.log("Received permanentDivision:", permanentDivision);
+      console.log("Final Query:", query);
+
+      const result = await bioCollection.find(query).toArray();
+      res.send(result);
+    });
+
+
+    app.get('/bioData/:id', async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) }
+      const result = await bioCollection.findOne(query);
+      res.send(result);
+    })
+
+
+    // app.get('/bioDataCount', async(req,res)=>{
+    //   const count = await bioCollection.estimatedDocumentCount();;
+    //   res.send({count});
+    // })
+
+    app.get('/bioDataCount', async (req, res) => {
+      try {
+        // Corrected to use the variable you defined: bioCollection
+        const count = await bioCollection.estimatedDocumentCount();
+        res.send({ count: count });
+      } catch (error) {
+        console.error("Failed to get bioDataCount:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    });
+
+
+    //create or update bioData
+    app.post('/bioData', async (req, res) => {
+      try {
+        const biodata = req.body;
+        const userEmail = biodata.email;
+
+        // Check if the biodata already exists
+        const existingBiodata = await bioCollection.findOne({ email: userEmail });
+
+        if (!existingBiodata) {
+          // Find the last inserted biodata ID only if inserting a new record
+          const lastBiodata = await bioCollection.find().sort({ biodataId: -1 }).limit(1).toArray();
+          const newId = lastBiodata.length > 0 ? lastBiodata[0].biodataId + 1 : 1;
+
+          // Assign new ID
+          biodata.biodataId = newId;
+
+          // Insert the new biodata
+          const result = await bioCollection.insertOne(biodata);
+          return res.send({ message: 'Biodata created successfully', result });
+        }
+
+        // If biodata exists, update it
+        const result = await bioCollection.updateOne(
+          { email: userEmail },
+          { $set: biodata }
+        );
+
+        res.send({ message: 'Biodata updated successfully', result });
+
+      } catch (error) {
+        console.error(error);
+        res.status(500).send({ message: 'Error creating/updating biodata' });
+      }
+    });
+
+
+    // Get last biodata ID
+    app.get('/bioData/lastId', async (req, res) => {
+      try {
+        const lastBiodata = await bioCollection.find().sort({ biodataId: -1 }).limit(1).toArray();
+        const lastId = lastBiodata.length > 0 ? lastBiodata[0].biodataId : 0;
+        res.send({ lastId });
+      } catch (error) {
+        console.error("Error fetching last biodata ID:", error);
+        res.status(500).send({ message: "Server error" });
+      }
+    });
+
+
+
+
+    //payment intent
+    // app.post('/create-payment-intent', async (req,res)=>{
+    //   const {amount} = req.body;
+
+    //   // Minimum amount check (5 dollars = 500 cents)
+    //   if (isNaN(amount) || amount < 500) {
+    //     return res.status(400).send({ message: 'Invalid amount' });
+    // }
+
+    //   try{
+    //     const paymentIntent = await stripe.paymentIntents.create({
+    //       amount: amount,
+    //       currency: 'usd',
+    //       payment_method_types: ['card']
+    //     });
+    //     res.send({
+    //       clientSecret: paymentIntent.client_secret
+    //     })
+    //   }
+    //   catch (error) {
+    //     console.error('Error creating payment intent:', error);
+    //     res.status(500).send({ error: 'Error creating payment intent' });
+    // }
+    // })
+
+
+    app.post('/create-payment-intent', async (req, res) => {
+      // FIX 1: Expect 'price' from the frontend
+      const { price } = req.body;
+
+      // FIX 2: Convert the price (in dollars) to the smallest unit (cents)
+      const amount = parseInt(price * 100);
+
+      // Now, validate the amount in cents
+      if (isNaN(amount) || amount < 50) { // Stripe's minimum is $0.50 (50 cents)
+        return res.status(400).send({ message: 'Invalid amount. Minimum is $0.50' });
+      }
+
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: amount, // Use the calculated amount in cents
+          currency: 'usd',
+          payment_method_types: ['card']
+        });
+        res.send({
+          clientSecret: paymentIntent.client_secret
+        });
+      } catch (error) {
+        console.error('Error creating payment intent:', error);
+        res.status(500).send({ error: 'Error creating payment intent' });
+      }
+    });
+
+
+
+
+
+
+
+
+
+
+
+
+    app.get('/payment/:id', async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      const result = await paymentCollection.findOne(query);
+
+      if (!result) {
+        return res.status(404).send({ message: 'Payment not found' });
+      }
+
+      res.send(result);
+    });
+
+
+    app.get('/payments/:email', verifyToken, async (req, res) => {
+      const query = { email: req.params.email }
+      if (req.params.email !== req.decoded.email) {
+        return res.status(403).send({ message: 'forbidden access' })
+      }
+      const result = await paymentCollection.find(query).toArray();
+      res.send(result);
+    });
+
+
+    app.post('/payments', async (req, res) => {
+      const payment = req.body;
+      const paymentResult = await paymentCollection.insertOne(payment);
+      console.log('payment info', payment);
+      res.send(paymentResult);
+
+    })
+
+
+
+    app.get("/contact/:email", async (req, res) => {
+      const email = req.params.email;
+      console.log(email);
+
+      try {
+        const result = await paymentCollection.find({ email: email }).toArray();
+
+        if (result.length === 0) {
+          return res.status(404).json({ message: "No contact requests found!" });
+        }
+
+        console.log(result);
+        res.send(result);
+      } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+
+
+    app.delete("/contact/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const result = await paymentCollection.deleteOne({ _id: new ObjectId(id) });
+
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: "Contact request not found!" });
+        }
+        res.json({ message: "Contact request deleted successfully!" });
+      } catch (error) {
+        console.error("Error deleting contact request:", error);
+        res.status(500).json({ message: "Server error", error });
+      }
+    });
+
+
+
+
+
+
+    // Connect the client to the server	(optional starting in v4.7)
+    // await client.connect();
+    // Send a ping to confirm a successful connection
+    // await client.db("admin").command({ ping: 1 });
+    // console.log("Pinged your deployment. You successfully connected to MongoDB!");
+  } finally {
+    // Ensures that the client will close when you finish/error
+    // await client.close();
+  }
+}
+run().catch(console.dir);
+
+
+app.get('/', (req, res) => {
+  res.send('Tied4Life is running!')
+})
+
+app.listen(port, () => {
+  console.log(`Tied4Life listening on port ${port}`)
+})
