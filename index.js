@@ -452,6 +452,19 @@ async function run() {
 
 
 
+    app.get('/admin/payments', async (req, res) => {
+      try {
+        const payments = await paymentCollection.find().toArray(); // Get all payments
+        res.status(200).json(payments); // Send all payment data to the admin
+      } catch (error) {
+        console.error("Error fetching payments:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+
+
+
 
 
     // Connect the client to the server	(optional starting in v4.7)
