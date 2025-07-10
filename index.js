@@ -481,6 +481,23 @@ async function run() {
     });
 
 
+    app.patch('/payment-data/:id', async (req, res) => {
+      const id = req.params.id;
+      const updateData = { status: req.body.status };
+
+      const result = await paymentCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: updateData }
+      );
+
+      if (result.modifiedCount === 0) {
+        return res.status(404).send({ message: "Payment data not found or no change made" });
+      }
+
+      res.send({ message: "Payment status updated successfully" });
+    });
+
+
 
 
 
