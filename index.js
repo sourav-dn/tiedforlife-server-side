@@ -620,6 +620,113 @@ async function run() {
 
 
 
+    app.patch('/payment-data/:id', verifyToken, async (req, res) => {
+      const id = req.params.id;
+      const updateData = { status: req.body.status };
+
+      try {
+        // Update the status in the payment collection
+        const paymentResult = await paymentCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: updateData }
+        );
+
+        if (paymentResult.modifiedCount === 0) {
+          return res.status(404).send({ message: "Payment data not found or no change made" });
+        }
+
+        // Update the isPremium status in the bioCollection 
+        const userEmail = req.body.email;
+        const bioUpdateResult = await bioCollection.updateOne(
+          { email: userEmail },
+          { $set: { isPremium: true } }
+        );
+
+        if (bioUpdateResult.modifiedCount === 0) {
+          return res.status(404).send({ message: "User not found in bioCollection or no change made" });
+        }
+
+        res.send({ message: "Payment and premium status updated successfully" });
+      } catch (error) {
+        console.error("Error updating payment and premium status:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    });
+
+
+
+    app.delete("/premium/:id", async (req, res) => {
+      const { id } = req.params;
+
+      try {
+        const result = await premiumCollection.deleteOne({ _id: new ObjectId(id) });
+
+        if (result.deletedCount === 0) {
+          return res.status(404).json({ message: "User not found!" });
+        }
+
+        res.status(200).json({ message: "User deleted successfully" });
+      } catch (error) {
+        console.error("Error deleting user:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
+
+
+
+    //stats or analytics
+    app.get('/admin-stats', verifyToken, verifyAdmin, async (req, res) => {
+      const users = await userCollection.estimatedDocumentCount();
+      const biodatas = await bioCollection.estimatedDocumentCount();
+      const premiumPay = await paymentCollection.estimatedDocumentCount();
+
+      const result = await paymentCollection.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalRevenue: {
+              $sum: '$price'
+            }
+          }
+        }
+      ]).toArray();
+      const revenue = result.length > 0 ? result[0].totalRevenue : 0;
+
+      // Male & Female biodata count 
+      const genderStats = await bioCollection.aggregate([
+        {
+          $group: {
+            _id: { $toLower: "$biodataType" },
+            count: { $sum: 1 }
+          }
+        }
+      ]).toArray();
+
+      // Male & Female count 
+      let maleCount = 0;
+      let femaleCount = 0;
+
+      genderStats.forEach(stat => {
+        if (stat._id === "male") {
+          maleCount = stat.count;
+        } else if (stat._id === "female") {
+          femaleCount = stat.count;
+        }
+      });
+
+      res.send({
+        users,
+        biodatas,
+        premiumPay,
+        revenue,
+        maleCount,
+        femaleCount
+      })
+    })
+
+
+
+
 
 
     // Connect the client to the server	(optional starting in v4.7)
