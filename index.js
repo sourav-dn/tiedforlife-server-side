@@ -107,19 +107,42 @@ async function run() {
     })
 
 
-    app.post('/users', async (req, res) => {
-      const user = req.body;
-      console.log("Received User:", user);
-      const query = { email: user.email }
-      const existingUser = await userCollection.findOne(query);
+    // app.post('/users', async (req, res) => {
+    //   const user = req.body;
+    //   console.log("Received User:", user);
+    //   const query = { email: user.email }
+    //   const existingUser = await userCollection.findOne(query);
 
-      if (existingUser) {
-        return res.send({ message: 'user already exists', insertedId: null });
+    //   if (existingUser) {
+    //     return res.send({ message: 'user already exists', insertedId: null });
+    //   }
+    //   const result = await userCollection.insertOne(user);
+    //   console.log("Inserted User:", result);
+    //   res.send(result);
+    // })
+
+
+    // FIX: Add this POST route to save a new user to your database
+    app.post('/users', async (req, res) => {
+      try {
+        const user = req.body;
+
+        // A check to prevent adding the same user twice
+        const query = { email: user.email };
+        const existingUser = await userCollection.findOne(query);
+        if (existingUser) {
+          return res.send({ message: 'User already exists', insertedId: null });
+        }
+
+        // Insert the new user
+        const result = await userCollection.insertOne(user);
+        res.send(result);
+
+      } catch (error) {
+        console.error("Error saving user:", error);
+        res.status(500).send({ message: "Failed to save user to database" });
       }
-      const result = await userCollection.insertOne(user);
-      console.log("Inserted User:", result);
-      res.send(result);
-    })
+    });
 
 
     app.patch('/users/admin/:id', verifyToken, verifyAdmin, async (req, res) => {
@@ -311,6 +334,32 @@ async function run() {
         console.error("Error fetching last biodata ID:", error);
         res.status(500).send({ message: "Server error" });
       }
+    });
+
+
+
+    //favorite api's
+    app.post('/favorite', async (req, res) => {
+      const person = req.body;
+      const result = await favoriteCollection.insertOne(person);
+      res.send(result);
+    })
+
+    app.get('/favorite', verifyToken, async (req, res) => {
+      const email = req.query.email;
+      const query = { email: email };
+      console.log(query)
+      const result = await favoriteCollection.find(query).toArray();
+      res.send(result);
+    })
+
+    // DELETE favorite item by ID
+    app.delete('/favorite/:id', verifyToken, async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      const result = await favoriteCollection.deleteOne(query);
+      res.setHeader("Cache-Control", "no-cache");
+      res.send(result);
     });
 
 
