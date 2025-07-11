@@ -345,13 +345,35 @@ async function run() {
       res.send(result);
     })
 
+    // app.get('/favorite', verifyToken, async (req, res) => {
+    //   const email = req.query.email;
+    //   const query = { email: email };
+    //   console.log(query)
+    //   const result = await favoriteCollection.find(query).toArray();
+    //   res.send(result);
+    // })
+
+    // FIX: Add this GET route to fetch favorite biodatas for a user
     app.get('/favorite', verifyToken, async (req, res) => {
-      const email = req.query.email;
-      const query = { email: email };
-      console.log(query)
-      const result = await favoriteCollection.find(query).toArray();
-      res.send(result);
-    })
+      try {
+        const email = req.query.email;
+        if (!email) {
+          return res.status(400).send({ message: 'Email query parameter is required.' });
+        }
+
+        const query = { email: email };
+        const result = await favoriteCollection.find(query).toArray();
+        res.send(result);
+
+      } catch (error) {
+        console.error("Error fetching favorites:", error);
+        res.status(500).send({ message: "Failed to fetch favorites" });
+      }
+    });
+
+
+
+
 
     // DELETE favorite item by ID
     app.delete('/favorite/:id', verifyToken, async (req, res) => {
@@ -583,6 +605,17 @@ async function run() {
         res.status(500).json({ message: "Server error" });
       }
     })
+
+
+    app.get("/premiumRequest", async (req, res) => {
+      try {
+        const premiumRequests = await premiumCollection.find().toArray();
+        res.status(200).json(premiumRequests);
+      } catch (error) {
+        console.error("Error fetching premium requests:", error);
+        res.status(500).json({ message: "Server error" });
+      }
+    });
 
 
 
