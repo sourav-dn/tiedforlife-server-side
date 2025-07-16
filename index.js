@@ -10,7 +10,8 @@ const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 //middleware
 app.use(cors({
   origin: [
-    'http://localhost:5173'
+    'http://localhost:5173',
+    'https://matrimony-server-side-nu.vercel.app'
   ],
   methods: ['GET', 'POST', 'PATCH', 'DELETE'],
   credentials: true
