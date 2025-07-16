@@ -90,7 +90,6 @@ async function run() {
       res.send(result);
     })
 
-
     app.get('/users/admin/:email', verifyToken, async (req, res) => {
       const email = req.params.email;
 
@@ -171,6 +170,19 @@ async function run() {
     })
 
 
+    // GET a user's premium status by email
+    // app.get('/users/premium/:email', async (req, res) => {
+    //   const email = req.params.email;
+    //   const query = { email: email };
+    //   const user = await userCollection.findOne(query);
+    //   let premium = false;
+    //   if (user) {
+    //     premium = user?.premium === true;
+    //   }
+    //   res.send({ premium });
+    // });
+
+
     app.delete('/users/:id', verifyToken, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       console.log("Deleting user with ID:", id);
@@ -233,7 +245,7 @@ async function run() {
       console.log('Fetching bioData...');
 
       const email = req.query.email;
-      const { minAge, maxAge, biodataType, permanentDivision } = req.query;
+      const { minAge, maxAge, gender, permanentDivision } = req.query;
 
       let query = {};
 
@@ -247,27 +259,125 @@ async function run() {
         query.age = { $gte: parseInt(minAge), $lte: parseInt(maxAge) };
       }
 
-      if (biodataType) query.gender = biodataType;
+      if (gender) query.gender = gender;
       if (permanentDivision) query.permanentDivision = permanentDivision;
       console.log("Query:", query);
 
-      console.log("Received minAge:", minAge);
-      console.log("Received maxAge:", maxAge);
-      console.log("Received biodataType:", biodataType);
-      console.log("Received permanentDivision:", permanentDivision);
-      console.log("Final Query:", query);
+      // console.log("Received minAge:", minAge);
+      // console.log("Received maxAge:", maxAge);
+      // console.log("Received biodataType:", biodataType);
+      // console.log("Received permanentDivision:", permanentDivision);
+      // console.log("Final Query:", query);
 
       const result = await bioCollection.find(query).toArray();
       res.send(result);
     });
 
 
-    app.get('/bioData/:id', async (req, res) => {
-      const id = req.params.id;
-      const query = { _id: new ObjectId(id) }
-      const result = await bioCollection.findOne(query);
-      res.send(result);
-    })
+    // app.get('/bioData/:id', async (req, res) => {
+    //   const id = req.params.id;
+    //   const query = { _id: new ObjectId(id) }
+    //   const result = await bioCollection.findOne(query);
+    //   res.send(result);
+    // })
+
+
+
+    
+    // almost final code
+  //   app.get('/bioData/:id', verifyToken, async (req, res) => {
+  //     const id = req.params.id;
+  //     const query = { _id: new ObjectId(id) }
+  //     const result = await bioCollection.findOne(query);
+
+  //     if (!result) {
+  //       return res.status(404).send({ message: 'Biodata not found' });
+  //     }
+
+  //     // Check if logged-in user is premium
+  //     const userEmail = req.decoded.email;
+  //     const user = await userCollection.findOne({ email: userEmail });
+
+  //     if (!user) {
+  //       return res.status(404).send({ message: 'User not found' });
+  //     }
+
+  //     // If user is not premium, remove contact info
+  //     // if (user.status !== 'premium') {
+  //     //   delete result.contactEmail;
+  //     //   delete result.mobileNumber;
+  //     // }
+
+  //     if (user.status !== 'premium') {
+  //   const payment = await paymentCollection.findOne({
+  //     email: userEmail,
+  //     bioDataId: result.id // note: your biodata "id" (like 29), not _id
+  //   });
+
+  //   if (!payment) {
+  //     // Not paid: remove contact info
+  //     delete result.contactEmail;
+  //     delete result.mobileNumber;
+  //   }
+  // }
+      
+  //     res.send(result);
+  //   })
+
+
+
+// a's code
+  app.get('/bioData/:id', verifyToken, async (req, res) => {
+  const id = req.params.id;
+  const userEmail = req.decoded.email;
+
+  // Find the biodata by ID
+  const biodata = await bioCollection.findOne({ _id: new ObjectId(id) });
+  if (!biodata) {
+    return res.status(404).send({ message: 'Biodata not found' });
+  }
+
+  // Find the user
+  const user = await userCollection.findOne({ email: userEmail });
+  if (!user) {
+    return res.status(404).send({ message: 'User not found' });
+  }
+
+  //  Final Logic
+  // Admin can see all contact info
+  if (user.role === 'admin' || user.status === 'premium') {
+    return res.send(biodata);
+  }
+
+  // If user is owner of biodata, show contact info always
+  if (biodata.email === userEmail) {
+    return res.send(biodata);
+  }
+  
+  
+  // Check payment - if paid for this biodata
+  const payment = await paymentCollection.findOne({
+    email: userEmail,
+    bioDataId: biodata.biodataId, // Use parseInt if stored as number
+    status: 'Approved',
+  });
+
+  console.log("Payment found?", payment);
+
+  if (payment) {
+    // Attach payment info for frontend display
+    biodata.paymentInfo = payment;
+    return res.send(biodata);
+  }
+
+  // Otherwise hide contact info
+  delete biodata.contactEmail;
+  delete biodata.mobileNumber;
+
+  res.send(biodata);
+});
+
+
 
 
     // app.get('/bioDataCount', async(req,res)=>{
@@ -288,40 +398,93 @@ async function run() {
 
 
     //create or update bioData
-    app.post('/bioData', async (req, res) => {
-      try {
-        const biodata = req.body;
-        const userEmail = biodata.email;
+    // app.post('/bioData', async (req, res) => {
+    //   try {
+    //     const biodata = req.body;
+    //     const userEmail = biodata.email;
 
-        // Check if the biodata already exists
-        const existingBiodata = await bioCollection.findOne({ email: userEmail });
+    //     // Check if the biodata already exists
+    //     const existingBiodata = await bioCollection.findOne({ email: userEmail });
 
-        if (!existingBiodata) {
-          // Find the last inserted biodata ID only if inserting a new record
-          const lastBiodata = await bioCollection.find().sort({ biodataId: -1 }).limit(1).toArray();
-          const newId = lastBiodata.length > 0 ? lastBiodata[0].biodataId + 1 : 1;
+    //     if (!existingBiodata) {
+    //       // Find the last inserted biodata ID only if inserting a new record
+    //       const lastBiodata = await bioCollection.find().sort({ biodataId: -1 }).limit(1).toArray();
+    //       const newId = lastBiodata.length > 0 ? lastBiodata[0].biodataId + 1 : 1;
 
-          // Assign new ID
-          biodata.biodataId = newId;
+    //       // Assign new ID
+    //       biodata.biodataId = newId;
 
-          // Insert the new biodata
-          const result = await bioCollection.insertOne(biodata);
-          return res.send({ message: 'Biodata created successfully', result });
-        }
+    //       // Insert the new biodata
+    //       const result = await bioCollection.insertOne(biodata);
+    //       return res.send({ message: 'Biodata created successfully', result });
+    //     }
 
-        // If biodata exists, update it
-        const result = await bioCollection.updateOne(
-          { email: userEmail },
-          { $set: biodata }
-        );
+    //     // If biodata exists, update it
+    //     const result = await bioCollection.updateOne(
+    //       { email: userEmail },
+    //       { $set: biodata }
+    //     );
 
-        res.send({ message: 'Biodata updated successfully', result });
+    //     res.send({ message: 'Biodata updated successfully', result });
 
-      } catch (error) {
-        console.error(error);
-        res.status(500).send({ message: 'Error creating/updating biodata' });
-      }
+    //   } catch (error) {
+    //     console.error(error);
+    //     res.status(500).send({ message: 'Error creating/updating biodata' });
+    //   }
+    // });
+
+
+
+   app.post('/bioData', async (req, res) => {
+  try {
+    const biodata = req.body;
+    const userEmail = biodata.email;
+
+    if (!userEmail) {
+      return res.status(400).send({ message: 'Email is required.' });
+    }
+
+    // Check if biodata already exists
+    const existingBiodata = await bioCollection.findOne({ email: userEmail });
+
+    if (!existingBiodata) {
+      // Create new biodata
+      const lastBiodata = await bioCollection.find()
+        .sort({ id: -1 })  // Use 'id'
+        .limit(1)
+        .toArray();
+
+      const newId = lastBiodata.length > 0 ? lastBiodata[0].id + 1 : 1;
+
+      biodata.id = newId; // Set 'id'
+
+      const result = await bioCollection.insertOne(biodata);
+
+      return res.send({
+        message: 'Biodata created successfully',
+        id: newId,
+        result,
+      });
+    }
+
+    // Update existing biodata (keep the same 'id')
+    const result = await bioCollection.updateOne(
+      { email: userEmail },
+      { $set: biodata }
+    );
+
+    return res.send({
+      message: 'Biodata updated successfully',
+      id: existingBiodata.id,
+      result,
     });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send({ message: 'Error creating/updating biodata' });
+  }
+});
+
+
 
 
     // Get last biodata ID
@@ -442,6 +605,53 @@ async function run() {
 
 
 
+// payments new add
+//     app.get('/payments', async (req, res) => {
+//   try {
+//     const { email, bioDataId } = req.query;
+
+//     // Safety checks
+//     if (!email || !bioDataId) {
+//       return res.status(400).send({ error: 'Missing email or bioDataId' });
+//     }
+
+//     // Construct the query
+//     const query = {
+//       email: email,
+//       bioDataId: parseInt(bioDataId), // assuming biodataId is stored as number
+//     };
+
+//     const payments = await paymentCollection.find(query).toArray();
+
+//     res.send(payments);
+//   } catch (error) {
+//     console.error('Error fetching payments:', error);
+//     res.status(500).send({ error: 'Internal server error' });
+//   }
+// });
+
+
+
+// a's code
+
+app.get('/payments', async (req, res) => {
+  try {
+    const { email, biodataId } = req.query;
+
+    if (!email || !biodataId) {
+      return res.status(400).json({ error: 'Missing email or biodataId' });
+    }
+
+    const payments = await paymentCollection
+      .find({ email: email, biodataId: biodataId })
+      .toArray();
+
+    res.json(payments);
+  } catch (error) {
+    console.error('Error fetching payments:', error);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
 
 
 
@@ -450,8 +660,7 @@ async function run() {
 
 
 
-
-    app.get('/payment/:id', async (req, res) => {
+    app.get('/payments/:id', async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       const result = await paymentCollection.findOne(query);
@@ -474,13 +683,105 @@ async function run() {
     });
 
 
-    app.post('/payments', async (req, res) => {
-      const payment = req.body;
-      const paymentResult = await paymentCollection.insertOne(payment);
-      console.log('payment info', payment);
-      res.send(paymentResult);
+    // app.post('/payments', async (req, res) => {
+    //   const payment = req.body;
+    //   const paymentResult = await paymentCollection.insertOne(payment);
+    //   console.log('payment info', payment);
+    //   res.send(paymentResult);
 
-    })
+    // })
+
+
+    // POST /payments - Saves a payment record after a successful transaction
+    // app.post('/payments', verifyToken, async (req, res) => {
+    //   const payment = req.body; // Should contain { transactionId, email, biodataId, amount, date }
+
+    //   // Security check: ensure the email in the payment record matches the logged-in user
+    //   if (req.decoded.email !== payment.email) {
+    //     return res.status(403).send({ message: 'Forbidden: User mismatch.' });
+    //   }
+
+    //   // Save the payment details to your 'payments' collection
+    //   const result = await paymentCollection.insertOne(payment);
+    //   res.send(result);
+    // });
+
+
+    // almost final for payment
+//     app.post('/payments', verifyToken, async (req, res) => {
+//     try {
+//         const payment = req.body;
+
+//         if (req.decoded.email !== payment.email) {
+//             return res.status(403).send({ message: 'Forbidden access' });
+//         }
+
+//         const requestedBio = await bioCollection.findOne({ biodataId: payment.bioDataId });
+
+//         if (!requestedBio) {
+//             return res.status(404).send({ message: "The requested user's profile was not found." });
+//         }
+
+//         // --- THIS IS THE FIX ---
+//         // Use the correct field names from the database log you provided
+//         payment.mobileNumber = requestedBio.mobileNumber;
+//         payment.contactEmail = requestedBio.contactEmail;
+//         // --- END OF FIX ---
+
+//         payment.status = 'pending';
+
+//         const result = await paymentCollection.insertOne(payment);
+//         res.send(result);
+
+//     } catch (error) {
+//         console.error("Error processing payment:", error);
+//         res.status(500).send({ message: "Server error while processing payment." });
+//     }
+// });
+
+
+//  a's code
+app.post('/payments', async (req, res) => {
+  const payment = req.body;
+
+  const {
+    name,
+    email,
+    mobileNumber,
+    transitionId,
+    amount,
+    date,
+    biodataId,
+    status
+  } = payment;
+
+  // ✅ Validate required fields
+  if (!email || !transitionId || !amount || !biodataId) {
+    return res.status(400).send({ message: "Missing required payment fields" });
+  }
+
+  try {
+    const paymentDoc = {
+      name: name || "N/A",
+      email,
+      mobileNumber: mobileNumber || "N/A",
+      transitionId,
+      amount,
+      date: date || new Date(),
+      biodataId,
+      status: status || "pending"
+    };
+
+    const result = await paymentCollection.insertOne(paymentDoc);
+    res.send(result);
+
+  } catch (error) {
+    console.error("Error saving payment:", error);
+    res.status(500).send({ message: "Failed to save payment" });
+  }
+});
+
+
 
 
 
@@ -502,6 +803,7 @@ async function run() {
         res.status(500).json({ message: "Server error" });
       }
     });
+
 
 
 
@@ -607,51 +909,199 @@ async function run() {
     })
 
 
-    app.get("/premiumRequest", async (req, res) => {
+    // app.get("/premiumRequest", async (req, res) => {
+    //   try {
+    //     const premiumRequests = await premiumCollection.find().toArray();
+    //     res.status(200).json(premiumRequests);
+    //   } catch (error) {
+    //     console.error("Error fetching premium requests:", error);
+    //     res.status(500).json({ message: "Server error" });
+    //   }
+    // });
+
+    // FIX 1: Fetch PENDING requests from the 'premium' collection
+    app.get('/premiumRequest', async (req, res) => {
       try {
-        const premiumRequests = await premiumCollection.find().toArray();
-        res.status(200).json(premiumRequests);
+        const query = { status: 'pending' };
+        const result = await premiumCollection.find(query).toArray();
+        res.send(result);
       } catch (error) {
         console.error("Error fetching premium requests:", error);
-        res.status(500).json({ message: "Server error" });
+        res.status(500).send({ message: "Failed to fetch requests" });
       }
     });
 
 
+    // app.patch('/premiumRequest/:id', async (req, res) => {
+    //   try {
+    //     const id = req.params.id;
+    //     const { status } = req.body;
+    //     const query = { _id: new ObjectId(id) };
+    //     const updateDoc = {
+    //       $set: { status }
+    //     };
+    //     const result = await premiumCollection.updateOne(query, updateDoc);
+    //     res.send(result);
+    //   } catch (err) {
+    //     console.error("Error updating premium request:", err);
+    //     res.status(500).send({ message: "Failed to update premium status" });
+    //   }
+    // });
 
 
-    app.patch('/payment-data/:id', verifyToken, async (req, res) => {
-      const id = req.params.id;
-      const updateData = { status: req.body.status };
 
-      try {
-        // Update the status in the payment collection
-        const paymentResult = await paymentCollection.updateOne(
-          { _id: new ObjectId(id) },
-          { $set: updateData }
-        );
+    // FIX: Add this PATCH route to handle approving premium requests
+    // app.patch('/premiumRequest/:id', async (req, res) => {
+    //   try {
+    //     const id = req.params.id;
+    //     const filter = { _id: new ObjectId(id) };
 
-        if (paymentResult.modifiedCount === 0) {
-          return res.status(404).send({ message: "Payment data not found or no change made" });
-        }
+    //     // This updates the user's document to mark them as premium
+    //     const updatedDoc = {
+    //       $set: {
+    //         status: 'premium' // Or whatever field you use, e.g., premium: true
+    //       }
+    //     };
 
-        // Update the isPremium status in the bioCollection 
-        const userEmail = req.body.email;
-        const bioUpdateResult = await bioCollection.updateOne(
-          { email: userEmail },
-          { $set: { isPremium: true } }
-        );
+    //     const result = await userCollection.updateOne(filter, updatedDoc);
+    //     res.send(result);
 
-        if (bioUpdateResult.modifiedCount === 0) {
-          return res.status(404).send({ message: "User not found in bioCollection or no change made" });
-        }
+    //   } catch (error) {
+    //     console.error("Error updating premium status:", error);
+    //     res.status(500).send({ message: "Failed to update status" });
+    //   }
+    // });
 
-        res.send({ message: "Payment and premium status updated successfully" });
-      } catch (error) {
-        console.error("Error updating payment and premium status:", error);
-        res.status(500).send({ message: "Internal server error" });
-      }
+
+    app.patch("/premiumRequest/:id", async (req, res) => {
+  const id = req.params.id;
+  const { status } = req.body;
+
+  try {
+    // Find the premium request by id
+    const request = await premiumCollection.findOne({ _id: new ObjectId(id) });
+
+    if (!request) {
+      return res.status(404).send({ message: "Premium request not found" });
+    }
+
+    // Update premiumCollection status
+    const premiumResult = await premiumCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { status } }
+    );
+
+    // Update bioCollection status to premium using biodataId
+    const bioResult = await bioCollection.updateOne(
+      { biodataId: parseInt(request.biodataId) },
+      { $set: { status: "premium" } }
+    );
+
+    res.send({
+      message: "Premium status updated in both collections",
+      premiumResult,
+      bioResult,
     });
+
+  } catch (error) {
+    console.error("Error updating premium status:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+
+
+
+    // FIX 2: Update the status within the 'premium' collection
+    // app.patch('/premiumRequest/:id', async (req, res) => {
+    //   try {
+    //     const id = req.params.id;
+    //     const filter = { _id: new ObjectId(id) };
+    //     const updatedDoc = {
+    //       $set: {
+    //         status: 'approved'
+    //       }
+    //     };
+    //     const result = await premiumCollection.updateOne(filter, updatedDoc);
+    //     res.send(result);
+    //   } catch (error) {
+    //     console.error("Error approving premium request:", error);
+    //     res.status(500).send({ message: "Failed to approve request" });
+    //   }
+    // });
+
+
+
+
+    // app.patch('/payment-data/:id', verifyToken, async (req, res) => {
+    //   const id = req.params.id;
+    //   const updateData = { status: req.body.status };
+
+    //   try {
+    //     // Update the status in the payment collection
+    //     const paymentResult = await paymentCollection.updateOne(
+    //       { _id: new ObjectId(id) },
+    //       { $set: updateData }
+    //     );
+
+    //     if (paymentResult.modifiedCount === 0) {
+    //       return res.status(404).send({ message: "Payment data not found or no change made" });
+    //     }
+
+    //     // Update the isPremium status in the bioCollection 
+    //     const userEmail = req.body.email;
+    //     const bioUpdateResult = await bioCollection.updateOne(
+    //       { email: userEmail },
+    //       { $set: { isPremium: true } }
+    //     );
+
+    //     if (bioUpdateResult.modifiedCount === 0) {
+    //       return res.status(404).send({ message: "User not found in bioCollection or no change made" });
+    //     }
+
+    //     res.send({ message: "Payment and premium status updated successfully" });
+    //   } catch (error) {
+    //     console.error("Error updating payment and premium status:", error);
+    //     res.status(500).send({ message: "Internal server error" });
+    //   }
+    // });
+
+
+    app.patch("/premiumRequest/:id", async (req, res) => {
+  const id = req.params.id;
+  const { status } = req.body;
+
+  try {
+    // Find the premium request by id
+    const request = await premiumCollection.findOne({ _id: new ObjectId(id) });
+
+    if (!request) {
+      return res.status(404).send({ message: "Premium request not found" });
+    }
+
+    // Update premiumCollection status
+    const premiumResult = await premiumCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { status } }
+    );
+
+    // Update bioCollection status to premium using biodataId
+    const bioResult = await bioCollection.updateOne(
+      { biodataId: parseInt(request.biodataId) },
+      { $set: { status: "premium" } }
+    );
+
+    res.send({
+      message: "Premium status updated in both collections",
+      premiumResult,
+      bioResult,
+    });
+
+  } catch (error) {
+    console.error("Error updating premium status:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
 
 
 
@@ -696,7 +1146,7 @@ async function run() {
       const genderStats = await bioCollection.aggregate([
         {
           $group: {
-            _id: { $toLower: "$biodataType" },
+            _id: { $toLower: "$gender" },
             count: { $sum: 1 }
           }
         }
