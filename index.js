@@ -639,41 +639,7 @@ async function run() {
 
 
 
-    app.patch("/premiumRequest/:id", async (req, res) => {
-      const id = req.params.id;
-      const { status } = req.body;
 
-      try {
-
-        const request = await premiumCollection.findOne({ _id: new ObjectId(id) });
-
-        if (!request) {
-          return res.status(404).send({ message: "Premium request not found" });
-        }
-
-
-        const premiumResult = await premiumCollection.updateOne(
-          { _id: new ObjectId(id) },
-          { $set: { status } }
-        );
-
-
-        const bioResult = await bioCollection.updateOne(
-          { biodataId: parseInt(request.biodataId) },
-          { $set: { status: "premium" } }
-        );
-
-        res.send({
-          message: "Premium status updated in both collections",
-          premiumResult,
-          bioResult,
-        });
-
-      } catch (error) {
-        console.error("Error updating premium status:", error);
-        res.status(500).json({ message: "Server error" });
-      }
-    });
 
 
 
