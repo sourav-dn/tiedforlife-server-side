@@ -12,6 +12,7 @@ app.use(cors({
   origin: [
     'https://matrimony-server-side-nu.vercel.app',
     'https://tiedforlife-d52c8.web.app',
+    'https://tiedforlife-d52c8.firebaseapp.com',
     'http://localhost:5173'
     
     
