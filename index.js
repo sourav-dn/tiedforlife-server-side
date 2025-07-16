@@ -11,7 +11,8 @@ const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 app.use(cors({
   origin: [
     'http://localhost:5173',
-    'https://tiedforlife-d52c8.web.app'
+    'https://tiedforlife-d52c8.web.app',
+    'https://matrimony-server-side-nu.vercel.app'
   ],
   methods: ['GET', 'POST', 'PATCH', 'DELETE'],
   credentials: true
